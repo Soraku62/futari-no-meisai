@@ -5,6 +5,8 @@ import { QUESTIONS, buildReceipt } from "./receipt.js";
 const $ = s => document.querySelector(s);
 const ID_PREFIX = "sinkingnight-v1-";
 const PRINT_DELAY_MS = 3500;
+// STUN only: PeerJS's bundled free relay (TURN) hosts no longer exist, so there is no relay fallback.
+const ICE_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 
 // ---------- config (localStorage, overridable by URL params) ----------
 const params = new URLSearchParams(location.search);
@@ -38,6 +40,7 @@ function show(tplId) {
 
 function renderSetup() {
   phase = "setup";
+  stopPeer();   // release our ID while the settings screen is open
   $("#bar").hidden = true;
   show("#tpl-setup");
   $("#f-booth").value = config.booth || "A";
@@ -54,6 +57,7 @@ function renderSetup() {
       store: $("#f-store").value.trim() || DEFAULTS.store,
     };
     saveConfig(config);
+    failures = 0;
     startPeer();
     renderWelcome();
   };
@@ -184,7 +188,7 @@ async function printReceipt() {
 }
 
 // ---------- P2P (PeerJS) ----------
-let peer = null, conn = null, dialTimer = null;
+let peer = null, conn = null, pending = null, dialTimer = null, restartTimer = null, failures = 0;
 const myId = () => ID_PREFIX + config.room + "-" + config.booth.toLowerCase();
 const otherId = () => ID_PREFIX + config.room + "-" + (config.booth === "A" ? "b" : "a");
 
@@ -193,40 +197,83 @@ function setStatus(text, state) {
   $("#dot").className = "dot " + (state || "");
 }
 
+function stopPeer() {
+  clearTimeout(dialTimer);
+  clearTimeout(restartTimer);
+  restartTimer = null;
+  const old = peer;
+  peer = null; conn = null; pending = null;   // cleared first so the old peer's late events are ignored
+  if (old) { try { old.destroy(); } catch {} }
+}
+// Reconnect to the signalling server, waiting longer each time (3, 6, 12, 24, 30s).
+// Retrying without a pause gets us rate-limited (HTTP 429) by the public server.
+function restartLater() {
+  if (restartTimer) return;
+  const wait = Math.min(30, 3 * 2 ** failures++);
+  restartTimer = setTimeout(() => {
+    restartTimer = null;
+    // Keep a live partner connection: it works without the signalling server.
+    if (conn && conn.open && peer && !peer.destroyed) { if (peer.disconnected) peer.reconnect(); }
+    else startPeer();
+  }, wait * 1000);
+}
+
 function startPeer() {
-  if (peer) { try { peer.destroy(); } catch {} }
-  conn = null;
+  stopPeer();
   if (typeof Peer === "undefined") { setStatus("PeerJSを読み込めませんでした（ネット接続を確認）", "off"); return; }
   setStatus(`ブース${config.booth}・部屋${config.room}：相手を待っています…`);
-  peer = new Peer(myId(), { debug: 1 });
-  peer.on("open", () => { if (config.booth === "B") dial(); });
-  peer.on("connection", c => attach(c));
-  peer.on("disconnected", () => { if (!peer.destroyed) peer.reconnect(); });
-  peer.on("error", e => {
+  const p = peer = new Peer(myId(), { debug: 1, config: { iceServers: ICE_SERVERS } });
+  p.on("open", () => {
+    if (peer !== p) return;
+    failures = 0;
+    if (config.booth === "B") dial();
+  });
+  p.on("connection", c => { if (peer === p) attach(c); });
+  p.on("disconnected", () => { if (peer === p) restartLater(); });
+  p.on("error", e => {
+    if (peer !== p) return;
     if (e.type === "peer-unavailable") { retryDial(); return; }
+    if (conn && conn.open) { restartLater(); return; }
     if (e.type === "unavailable-id") {
-      setStatus(`ブース${config.booth}の画面が別の場所で開いています。再試行します…`, "off");
-      setTimeout(startPeer, 5000);
-      return;
+      setStatus(`ブース${config.booth}・部屋${config.room}は別のタブかPCで使用中です。そちらを閉じるか「設定」で変更してください`, "off");
+    } else {
+      setStatus(`仲介サーバーにつながりません（${e.type}）。少し待って自動で再試行します…`, "off");
     }
-    setStatus(`接続エラー（${e.type}）。再試行します…`, "off");
-    setTimeout(startPeer, 5000);
+    restartLater();
   });
 }
 
 function dial() {
   clearTimeout(dialTimer);
   if (!peer || peer.destroyed || (conn && conn.open)) return;
-  attach(peer.connect(otherId(), { reliable: true }));
-  dialTimer = setTimeout(() => { if (!conn || !conn.open) retryDial(); }, 6000);
+  if (peer.disconnected) { retryDial(); return; }   // signalling is reconnecting; try again shortly
+  // Drop the previous attempt first, so two attempts never compete.
+  if (pending) { try { pending.close(); } catch {} }
+  pending = peer.connect(otherId(), { reliable: true });
+  attach(pending);
+  dialTimer = setTimeout(onBlocked, 30000);   // cleared by retryDial when the partner is simply absent
+}
+// The two PCs found each other, but the network blocks direct traffic between them.
+function onBlocked() {
+  if (conn && conn.open) return;
+  setStatus("相手は見つかりましたが、この回線では直接つながりません。2台を同じスマホのテザリングにつないでください", "off");
+  retryDial();
 }
 function retryDial() {
   clearTimeout(dialTimer);
-  if (config.booth === "B") dialTimer = setTimeout(dial, 2000);
+  if (config.booth === "B") dialTimer = setTimeout(dial, 3000);
 }
 
 function attach(c) {
+  const p = peer;
+  // Chrome reports "disconnected" after about 15s when no direct route works.
+  c.on("iceStateChanged", state => {
+    if (peer === p && !c.open && (state === "disconnected" || state === "failed")) onBlocked();
+  });
+  c.on("error", () => {});   // handled by the state change above and the dial timeout
   c.on("open", () => {
+    if (peer !== p) return;
+    if (c === pending) pending = null;
     if (conn && conn !== c) { try { conn.close(); } catch {} }
     conn = c;
     clearTimeout(dialTimer);
@@ -266,6 +313,8 @@ function renderPips() {
   $("#pips").innerHTML = QUESTIONS.map((_, i) => `<i class="${i < partnerProgress ? "f" : ""}"></i>`).join("");
 }
 
+$("#to-setup").onclick = renderSetup;
+
 // ---------- operator keys (only outside text fields) ----------
 document.addEventListener("keydown", e => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
@@ -288,9 +337,8 @@ if (params.has("preview")) {
   $("#screen").remove();
 } else {
   renderPips();
-  if (config.booth === "A" || config.booth === "B") {
-    if (config.room) { startPeer(); renderWelcome(); } else renderSetup();
-  } else {
-    renderSetup();
-  }
+  // Skip the setup screen only when the URL itself names the booth.
+  // Saved settings just prefill the form, so a plain URL always lets you choose A or B.
+  const fixed = params.has("booth") && /^[AB]$/.test(config.booth) && config.room;
+  if (fixed) { startPeer(); renderWelcome(); } else renderSetup();
 }

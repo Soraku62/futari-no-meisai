@@ -129,3 +129,12 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--i
   body > *:not(#print-root) { display: none !important; }
   #print-root { position: static; visibility: visible; }
 }
+
+/* Settings button: only shown when the connection has a problem, so visitors don't press it */
+.bar-btn {
+  display: none; flex: none;
+  padding: 2px 12px; border: 1px solid #8a8d99; border-radius: 999px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.dot.off ~ .bar-btn { display: inline-block; }
+.dot { flex: none; }
