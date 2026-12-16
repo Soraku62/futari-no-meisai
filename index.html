@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ふたりの明細</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=BIZ+UDGothic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style id="page-size">@page { size: 58mm 200mm; margin: 0; }</style>
+</head>
+<body>
+
+<!-- Partner presence bar: shows connection and the partner's progress, never their answers -->
+<header class="bar" id="bar" hidden>
+  <span class="dot" id="dot"></span>
+  <span id="status">接続中…</span>
+  <span class="bar-gap"></span>
+  <span class="bar-label">向かいの席</span>
+  <span class="pips" id="pips"></span>
+</header>
+
+<main id="screen"></main>
+
+<!-- Receipt is rendered here off-screen and only shown when printing -->
+<div id="print-root" aria-hidden="true"></div>
+
+<template id="tpl-setup">
+  <section class="card setup">
+    <h1>ブースの設定</h1>
+    <p class="sub">2台それぞれで設定します。部屋番号は2台で同じにしてください。</p>
+    <label>このPCは
+      <select id="f-booth"><option value="A">ブースA（印刷する側）</option><option value="B">ブースB</option></select>
+    </label>
+    <label>部屋番号 <input id="f-room" inputmode="numeric" maxlength="8"></label>
+    <label>この日々の有効期限（任意・例: 卒業日）<input id="f-expiry" type="date"></label>
+    <label>紙の幅
+      <select id="f-paper"><option value="58">58mm</option><option value="80">80mm</option></select>
+    </label>
+    <label>店名（レシートの見出し）<input id="f-store" maxlength="20"></label>
+    <button class="btn" id="f-save">この設定で始める</button>
+    <p class="sub small">操作キー（入力欄の外で）: Shift+S 設定 ／ Shift+R 両方リセット ／ Shift+P 再印刷（ブースA）</p>
+  </section>
+</template>
+
+<template id="tpl-welcome">
+  <section class="card center">
+    <p class="eyebrow">ふたりの明細</p>
+    <h1>向かいの人のことを、<br>思い出しながら答えてください。</h1>
+    <p class="sub">質問は7つ。相手の答えは見えません。<br>最後に、ふたりの答えが1枚の紙になって届きます。</p>
+    <button class="btn" id="start">はじめる</button>
+  </section>
+</template>
+
+<template id="tpl-question">
+  <section class="card q">
+    <p class="eyebrow" id="q-count"></p>
+    <h1 id="q-label"></h1>
+    <p class="sub" id="q-hint"></p>
+    <div id="q-field"></div>
+    <p class="counter" id="q-counter"></p>
+    <div class="nav">
+      <button class="btn ghost" id="q-back">もどる</button>
+      <button class="btn" id="q-next">つぎへ</button>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-wait">
+  <section class="card center">
+    <p class="eyebrow">送信しました</p>
+    <h1>向かいの人が、まだ書いています。</h1>
+    <p class="sub">相手のことを、もう少しだけ考えて待ってください。</p>
+  </section>
+</template>
+
+<template id="tpl-making">
+  <section class="card center">
+    <p class="eyebrow">ふたりの答えがそろいました</p>
+    <h1>明細を作成しています</h1>
+    <div class="printing"><div class="paper"></div></div>
+  </section>
+</template>
+
+<template id="tpl-done">
+  <section class="card center">
+    <p class="eyebrow">お会計は、次回ご来店時に</p>
+    <h1>レシートを、<br>ふたりで読んでください。</h1>
+    <ol class="steps">
+      <li>声に出さなくていいので、最後まで読む</li>
+      <li>ふたりが納得できるところで、破る</li>
+      <li>「次回ご来店予定」に、次に会う日を書く</li>
+      <li>片割れを、ケースにしまう</li>
+    </ol>
+    <div class="done-actions"><button class="btn ghost" id="finish">おわる</button></div>
+  </section>
+</template>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

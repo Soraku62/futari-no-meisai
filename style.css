@@ -1,0 +1,131 @@
+/* Booth screen: a dark booth with one sheet of paper floating in it.
+   Receipt: monospaced-feeling Japanese gothic, black on white, sized in mm for thermal printers. */
+:root {
+  --night: #12141c;
+  --night2: #1b1e29;
+  --paper: #f6f5f1;
+  --ink: #17181d;
+  --sub: #6b6d76;
+  --line: #d9d8d2;
+  --accent: #e0452f;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 50% 30%, var(--night2), var(--night) 70%);
+  color: var(--ink);
+  font: 18px/1.7 "Zen Kaku Gothic New", "Hiragino Sans", sans-serif;
+  display: flex; flex-direction: column;
+}
+
+/* ---------- presence bar ---------- */
+.bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 24px; color: #b9bbc6; font-size: 14px;
+}
+.bar[hidden] { display: none; }
+.bar-gap { flex: 1; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #666; }
+.dot.on { background: #5bd28a; box-shadow: 0 0 8px #5bd28a; }
+.dot.off { background: var(--accent); }
+.pips { display: flex; gap: 6px; flex: none; }
+.pips i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #8a8d99; }
+.pips i.f { background: var(--paper); border-color: var(--paper); }
+
+/* ---------- card ---------- */
+main { flex: 1; display: grid; place-items: center; padding: 24px; }
+.card {
+  width: min(720px, 100%);
+  background: var(--paper);
+  border-radius: 4px;
+  padding: clamp(28px, 5vw, 56px);
+  box-shadow: 0 30px 60px rgba(0,0,0,.45);
+  position: relative;
+  animation: rise .5s ease-out;
+}
+/* torn-receipt bottom edge */
+.card::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -7px; height: 7px;
+  background: conic-gradient(from -45deg at 50% 100%, var(--paper) 90deg, transparent 0) 0 0 / 14px 7px;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+
+.center { text-align: center; }
+.eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 15px; font-weight: 700; }
+h1 { margin: 0 0 14px; font-size: clamp(26px, 3.6vw, 38px); line-height: 1.35; font-weight: 700; text-wrap: balance; }
+.sub { color: var(--sub); margin: 0 0 24px; }
+.small { font-size: 13px; }
+
+.btn {
+  font: inherit; font-weight: 700; font-size: 18px;
+  min-height: 56px; padding: 0 32px; border-radius: 999px;
+  border: 2px solid var(--ink); background: var(--ink); color: var(--paper);
+  cursor: pointer;
+}
+.btn:hover { background: #000; }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn:disabled { opacity: .35; cursor: default; }
+
+.nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; }
+
+input, textarea, select {
+  font: inherit; font-size: 22px; width: 100%;
+  padding: 14px 16px; border: 2px solid var(--line); border-radius: 6px;
+  background: #fff; color: var(--ink);
+}
+textarea { min-height: 140px; resize: vertical; line-height: 1.6; }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--ink); }
+.counter { text-align: right; color: var(--sub); font-size: 14px; margin: 6px 0 0; }
+.years { display: flex; align-items: center; gap: 12px; font-size: 22px; }
+.years input { width: 6em; text-align: right; }
+
+.setup label { display: block; margin-bottom: 16px; font-size: 15px; color: var(--sub); }
+.setup input, .setup select { margin-top: 6px; font-size: 18px; }
+
+.done-actions { margin-top: 4px; }
+.steps { text-align: left; display: inline-block; margin: 8px 0 28px; padding-left: 1.4em; }
+.steps li { margin: 6px 0; }
+
+/* printing animation: a slip slowly feeding out */
+.printing { height: 160px; display: grid; justify-content: center; align-content: start; margin-top: 12px; overflow: hidden; border-top: 6px solid var(--ink); border-radius: 2px; }
+.paper { width: 120px; height: 150px; background: repeating-linear-gradient(#fff 0 10px, #e9e8e3 10px 12px); transform: translateY(-100%); animation: feed 3s ease-in-out infinite; }
+@keyframes feed { to { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .paper { animation: none; transform: none; } }
+
+/* ---------- receipt (print) ---------- */
+#print-root { position: absolute; left: -9999px; top: 0; visibility: hidden; }
+#print-root.preview { position: static; visibility: visible; margin: 24px auto; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+
+.receipt {
+  width: 58mm; padding: 3mm 4mm 8mm;
+  font-family: "BIZ UDGothic", "Osaka-Mono", monospace;
+  font-size: 9.5pt; line-height: 1.45; color: #000; background: #fff;
+}
+.receipt[data-paper="80"] { width: 80mm; padding: 3mm 6mm 8mm; font-size: 10.5pt; }
+.r-center { text-align: center; }
+.r-title { font-size: 1.5em; font-weight: 700; letter-spacing: .1em; margin-bottom: 1mm; }
+.r-names { font-weight: 700; font-size: 1.15em; margin: 1mm 0; }
+.r-small { font-size: .85em; }
+.r-big { font-size: 1.45em; font-weight: 700; margin: 1mm 0; }
+.r-blank { letter-spacing: .05em; }
+.r-row { display: flex; justify-content: space-between; gap: 2mm; }
+.r-row .r-v { text-align: right; font-weight: 700; }
+.r-k { white-space: nowrap; }
+.r-block { margin: 1mm 0; }
+.r-text { padding-left: 3mm; font-weight: 700; overflow-wrap: anywhere; }
+.r-sec { font-weight: 700; margin-top: 1mm; }
+.r-from { font-size: .85em; margin-bottom: 1mm; }
+.r-hr { border-top: 1px dashed #000; margin: 2mm 0; }
+.r-hr2 { border-top: 3px double #000; margin: 2mm 0; }
+.r-note { font-size: .85em; margin: 2mm 0; }
+.r-bars { display: flex; justify-content: center; height: 10mm; margin-top: 2mm; }
+.r-bars i { display: block; background: #000; height: 100%; }
+
+@media print {
+  body { background: #fff; display: block; }
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { position: static; visibility: visible; }
+}
