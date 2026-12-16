@@ -1,7 +1,7 @@
 // Booth app: two PCs (booth A / booth B) connected directly to each other (link.js).
 // Each person answers questions about the other; booth A prints one shared receipt.
 import { QUESTIONS, buildReceipt } from "./receipt.js";
-import { createLink } from "./link.js";
+import { createLink } from "./link.js?v=3";
 
 const $ = s => document.querySelector(s);
 const PRINT_DELAY_MS = 3500;
@@ -197,7 +197,7 @@ const STATUS = {
   connecting: () => ["相手を見つけました。つないでいます…"],
   open: () => ["向かいの席とつながりました", "on"],
   lost: () => ["向かいの席との接続が切れました。再接続中…", "off"],
-  blocked: () => ["相手は見つかりましたが、この回線では直接つながりません。2台を同じスマホのテザリングにつないでください", "off"],
+  relay: () => ["向かいの席とつながりました（中継）", "on"],
   offline: () => ["インターネットにつながりません。自動で再試行します…", "off"],
   replaced: () => [`ブース${config.booth}を別の画面で開いたので、この画面は止めました。使うなら再読み込みしてください`, "off"],
 };
