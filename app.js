@@ -5,6 +5,7 @@ import { createLink } from "./link.js?v=3";
 
 const $ = s => document.querySelector(s);
 const PRINT_DELAY_MS = 3500;
+const NEXT_VISITOR_S = 60;  // done screen returns to the start by itself after this
 
 // ---------- config (localStorage, overridable by URL params) ----------
 const params = new URLSearchParams(location.search);
@@ -27,6 +28,9 @@ let mine = null;            // my final answers (object) once submitted
 let theirs = null;          // partner's final answers
 let partnerProgress = 0;
 let printed = false;
+let round = 0;              // visitor pair number; keeps one pair's answers out of the next pair's receipt
+let partnerRound = 0;
+let nextTimer = null;
 
 // ---------- screens ----------
 function show(tplId) {
@@ -38,6 +42,7 @@ function show(tplId) {
 
 function renderSetup() {
   phase = "setup";
+  clearInterval(nextTimer);
   stopLink();
   $("#bar").hidden = true;
   show("#tpl-setup");
@@ -152,10 +157,28 @@ function renderMaking() {
 function renderDone() {
   phase = "done";
   show("#tpl-done");
-  $("#finish").onclick = () => { send({ t: "reset" }); resetSession(); };
+  // The partner already moved on to the next visitors, so follow.
+  if (partnerRound > round) { nextVisitors(partnerRound); return; }
+  $("#finish").onclick = () => nextVisitors(round + 1);
+  let left = NEXT_VISITOR_S;
+  const tick = () => {
+    $("#auto-next").textContent = `${left}秒後に、自動で最初の画面に戻ります`;
+    if (left-- <= 0) nextVisitors(round + 1);
+  };
+  nextTimer = setInterval(tick, 1000);
+  tick();
 }
 
-function resetSession() {
+// Back to the start screen for the next pair. The link to the other booth stays up;
+// our new round number tells the partner's done screen to follow.
+function nextVisitors(toRound) {
+  resetSession(toRound);
+  sendState();
+}
+
+function resetSession(toRound) {
+  clearInterval(nextTimer);
+  round = toRound;
   qIndex = 0; answers = {}; mine = null; theirs = null; partnerProgress = 0; printed = false;
   $("#print-root").replaceChildren();
   renderPips();
@@ -217,21 +240,34 @@ function startLink() {
 function send(msg) { if (link) link.send(msg); }
 function sendState() {
   const progress = mine ? QUESTIONS.length : (phase === "q" ? qIndex : 0);
-  send({ t: "state", progress, answers: mine });
+  // Once printed, the answers are finished with: never offer them to a later session.
+  send({ t: "state", round, progress, answers: phase === "done" ? null : mine });
 }
 
 function onData(msg) {
   if (!msg || typeof msg !== "object") return;
-  if (msg.t === "reset") { if (phase !== "setup") resetSession(); return; }
-  if (msg.t === "state") {
-    partnerProgress = Math.max(0, Math.min(QUESTIONS.length, Number(msg.progress) || 0));
-    if (msg.answers && typeof msg.answers === "object") {
-      // Keep only known keys, as plain strings.
-      theirs = Object.fromEntries(QUESTIONS.map(q => [q.key, String(msg.answers[q.key] ?? "").slice(0, q.max)]));
-    }
-    renderPips();
-    if (mine && theirs && phase === "wait") renderMaking();
+  const theirRound = Number(msg.round) || 0;
+  if (msg.t === "reset") {    // operator reset: applies on any screen
+    partnerRound = theirRound;
+    if (phase !== "setup") resetSession(theirRound);
+    return;
   }
+  if (msg.t !== "state") return;
+  partnerRound = theirRound;
+  if (theirRound < round) { sendState(); return; }   // partner is behind (e.g. reloaded): tell them where we are
+  if (theirRound > round) {
+    if (phase === "making") return;                  // print first; renderDone then follows
+    if (phase === "done") { resetSession(theirRound); sendState(); }
+    else { round = theirRound; sendState(); }        // we are the one who reloaded: keep what we typed
+  }
+  if (phase === "making" || phase === "done") return;
+  partnerProgress = Math.max(0, Math.min(QUESTIONS.length, Number(msg.progress) || 0));
+  theirs = msg.answers && typeof msg.answers === "object"
+    // Keep only known keys, as plain strings.
+    ? Object.fromEntries(QUESTIONS.map(q => [q.key, String(msg.answers[q.key] ?? "").slice(0, q.max)]))
+    : null;
+  renderPips();
+  if (mine && theirs && phase === "wait") renderMaking();
 }
 
 function renderPips() {
@@ -245,11 +281,17 @@ document.addEventListener("keydown", e => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
   if (typing || !e.shiftKey) return;
   if (e.key === "S") renderSetup();
-  if (e.key === "R") { send({ t: "reset" }); resetSession(); }
+  if (e.key === "R" && phase !== "setup") { resetSession(round + 1); send({ t: "reset", round }); }
   if (e.key === "P" && config.booth === "A" && mine && theirs) {
     renderReceipt(mine, theirs, nextReceiptNo()).then(() => window.print());
   }
 });
+
+// ---------- keep the screen awake: a sleeping PC drops the link ----------
+async function stayAwake() {
+  try { if (document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch {}
+}
+document.addEventListener("visibilitychange", stayAwake);
 
 // ---------- boot ----------
 const SAMPLE_A = { name: "はると", nickname: "はるちゃん", memory: "文化祭の前日、徹夜で看板を塗ったこと", food: "からあげ", message: "いつも先に笑ってくれてありがとう", years: "3", oshi: "どんな話でも最後まで聞いてくれる" };
@@ -261,6 +303,7 @@ if (params.has("preview")) {
   renderReceipt(SAMPLE_A, SAMPLE_B, 42);
   $("#screen").remove();
 } else {
+  stayAwake();
   renderPips();
   // Skip the setup screen only when the URL itself names the booth.
   // Saved settings just prefill the form, so a plain URL always lets you choose A or B.
