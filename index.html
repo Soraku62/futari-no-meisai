@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=BIZ+UDGothic:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <style id="page-size">@page { size: 58mm 200mm; margin: 0; }</style>
 </head>
 <body>
@@ -39,6 +39,9 @@
     <label>紙の幅
       <select id="f-paper"><option value="58">58mm</option><option value="80">80mm</option></select>
     </label>
+    <label>紙への印刷（ブースA）
+      <select id="f-print"><option value="">しない（QRのみ）</option><option value="1">する</option></select>
+    </label>
     <label>店名（レシートの見出し）<input id="f-store" maxlength="20"></label>
     <button class="btn" id="f-save">この設定で始める</button>
     <p class="sub small">操作キー（入力欄の外で）: Shift+S 設定 ／ Shift+R 両方リセット ／ Shift+P 再印刷（ブースA）</p>
@@ -49,7 +52,7 @@
   <section class="card center">
     <p class="eyebrow">ふたりの明細</p>
     <h1>向かいの人のことを、<br>思い出しながら答えてください。</h1>
-    <p class="sub">質問は7つ。相手の答えは見えません。<br>最後に、ふたりの答えが1枚の紙になって届きます。</p>
+    <p class="sub">質問は7つ。相手の答えは見えません。<br>最後に、ふたりの答えが1枚の明細になります。</p>
     <button class="btn" id="start">はじめる</button>
   </section>
 </template>
@@ -85,21 +88,18 @@
 </template>
 
 <template id="tpl-done">
-  <section class="card center">
-    <p class="eyebrow">お会計は、次回ご来店時に</p>
-    <h1>レシートを、<br>ふたりで読んでください。</h1>
-    <ol class="steps">
-      <li>声に出さなくていいので、最後まで読む</li>
-      <li>ふたりが納得できるところで、破る</li>
-      <li>「次回ご来店予定」に、次に会う日を書く</li>
-      <li>片割れを、ケースにしまう</li>
-    </ol>
+  <section class="card center receive">
+    <p class="eyebrow">明細は、ふたつに破れました</p>
+    <h1>あなたの半分を、どうぞ。</h1>
+    <div id="qr" class="qr">QRコードを準備しています…</div>
+    <p class="sub">スマホのカメラで読み取ると、画像で保存できます。<br>もう半分は、向かいの人が持っています。</p>
     <div class="done-actions"><button class="btn" id="finish">次の人へ</button></div>
     <p class="sub small" id="auto-next"></p>
   </section>
 </template>
 
 <script src="vendor/mqtt.min.js"></script>
-<script type="module" src="app.js?v=4"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

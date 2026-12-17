@@ -6,7 +6,7 @@ export const QUESTIONS = [
   { key: "nickname", label: "なんて呼んでる？",          hint: "ふだんの呼び方",                      type: "text",   max: 14 },
   { key: "memory",   label: "一番の思い出は？",          hint: "ふたりの、いちばんの思い出",          type: "area",   max: 60 },
   { key: "food",     label: "相手の好きな食べ物は？",    hint: "知っている範囲で",                    type: "text",   max: 20 },
-  { key: "message",  label: "相手に今伝えたいひとことは？", hint: "紙に印刷されて、相手に届きます",   type: "area",   max: 60 },
+  { key: "message",  label: "相手に今伝えたいひとことは？", hint: "明細に載って、相手に届きます",   type: "area",   max: 60 },
   { key: "years",    label: "出会ったのは何年前？",      hint: "だいたいでいい",                      type: "number", max: 2 },
   { key: "oshi",     label: "相手の推しポイントは？",    hint: "ここが好き、ここがすごい",            type: "area",   max: 40 },
 ];
@@ -19,7 +19,7 @@ export function esc(s) {
 const pad = n => String(n).padStart(2, "0");
 const WEEK = "日月火水木金土";
 
-function fmtDate(d) {
+export function fmtDate(d) {
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}(${WEEK[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 

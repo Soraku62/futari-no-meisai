@@ -1,19 +1,20 @@
 // Booth app: two PCs (booth A / booth B) connected directly to each other (link.js).
 // Each person answers questions about the other; booth A prints one shared receipt.
-import { QUESTIONS, buildReceipt } from "./receipt.js";
+import { QUESTIONS, buildReceipt } from "./receipt.js?v=5";
+import { halfUrls } from "./half.js?v=5";
 import { createLink } from "./link.js?v=3";
 
 const $ = s => document.querySelector(s);
 const PRINT_DELAY_MS = 3500;
-const NEXT_VISITOR_S = 60;  // done screen returns to the start by itself after this
+const NEXT_VISITOR_S = 90;  // done screen returns to the start by itself after this
 
 // ---------- config (localStorage, overridable by URL params) ----------
 const params = new URLSearchParams(location.search);
-const DEFAULTS = { booth: "", room: "", expiry: "", paper: "58", store: "ふたりの日々 商店" };
+const DEFAULTS = { booth: "", room: "", expiry: "", paper: "58", print: "", store: "ふたりの日々 商店" };
 function loadConfig() {
   let c = { ...DEFAULTS };
   try { Object.assign(c, JSON.parse(localStorage.getItem("sn-config") || "{}")); } catch {}
-  for (const k of ["booth", "room", "expiry", "paper", "store"]) if (params.has(k)) c[k] = params.get(k);
+  for (const k of ["booth", "room", "expiry", "paper", "print", "store"]) if (params.has(k)) c[k] = params.get(k);
   c.booth = (c.booth || "").toUpperCase();
   return c;
 }
@@ -31,6 +32,7 @@ let printed = false;
 let round = 0;              // visitor pair number; keeps one pair's answers out of the next pair's receipt
 let partnerRound = 0;
 let nextTimer = null;
+let halves = null;          // { A, B } links to the torn halves; made by booth A, shared with B
 
 // ---------- screens ----------
 function show(tplId) {
@@ -50,13 +52,14 @@ function renderSetup() {
   $("#f-room").value = config.room || String(Math.floor(1000 + Math.random() * 9000));
   $("#f-expiry").value = config.expiry || "";
   $("#f-paper").value = config.paper || "58";
+  $("#f-print").value = config.print === "1" ? "1" : "";
   $("#f-store").value = config.store || DEFAULTS.store;
   $("#f-save").onclick = () => {
     const room = $("#f-room").value.replace(/[^0-9A-Za-z]/g, "");
     if (!room) { $("#f-room").focus(); return; }
     config = {
       booth: $("#f-booth").value, room,
-      expiry: $("#f-expiry").value, paper: $("#f-paper").value,
+      expiry: $("#f-expiry").value, paper: $("#f-paper").value, print: $("#f-print").value,
       store: $("#f-store").value.trim() || DEFAULTS.store,
     };
     saveConfig(config);
@@ -148,8 +151,13 @@ function renderMaking() {
   if (phase === "making" || phase === "done") return;
   phase = "making";
   show("#tpl-making");
+  if (config.booth === "A") {
+    receiptNo = nextReceiptNo();
+    halves = halfUrls({ a: mine, b: theirs, config, no: receiptNo, now: Date.now() }, location.href);
+    sendState();
+  }
   setTimeout(async () => {
-    if (config.booth === "A" && !printed) { printed = true; await printReceipt(); }
+    if (config.booth === "A" && config.print === "1" && !printed) { printed = true; await printReceipt(); }
     renderDone();
   }, PRINT_DELAY_MS);
 }
@@ -159,6 +167,7 @@ function renderDone() {
   show("#tpl-done");
   // The partner already moved on to the next visitors, so follow.
   if (partnerRound > round) { nextVisitors(partnerRound); return; }
+  renderQr();
   $("#finish").onclick = () => nextVisitors(round + 1);
   let left = NEXT_VISITOR_S;
   const tick = () => {
@@ -167,6 +176,15 @@ function renderDone() {
   };
   nextTimer = setInterval(tick, 1000);
   tick();
+}
+
+function renderQr() {
+  const url = halves?.[config.booth], box = $("#qr");
+  if (!url || !box) return;
+  const qr = qrcode(0, "L");
+  qr.addData(url);
+  qr.make();
+  box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
 }
 
 // Back to the start screen for the next pair. The link to the other booth stays up;
@@ -179,13 +197,14 @@ function nextVisitors(toRound) {
 function resetSession(toRound) {
   clearInterval(nextTimer);
   round = toRound;
-  qIndex = 0; answers = {}; mine = null; theirs = null; partnerProgress = 0; printed = false;
+  qIndex = 0; answers = {}; mine = null; theirs = null; partnerProgress = 0; printed = false; halves = null;
   $("#print-root").replaceChildren();
   renderPips();
   renderWelcome();
 }
 
-// ---------- printing ----------
+// ---------- printing (off unless print=1) ----------
+let receiptNo = 0;
 function nextReceiptNo() {
   let n = 1;
   try { n = (parseInt(localStorage.getItem("sn-no") || "0", 10) || 0) + 1; localStorage.setItem("sn-no", String(n)); } catch {}
@@ -203,7 +222,7 @@ async function renderReceipt(a, b, no) {
 
 async function printReceipt() {
   // a = answers written at booth A, b = at booth B. This runs on booth A.
-  await renderReceipt(mine, theirs, nextReceiptNo());
+  await renderReceipt(mine, theirs, receiptNo);
   window.print();
 }
 
@@ -241,7 +260,7 @@ function send(msg) { if (link) link.send(msg); }
 function sendState() {
   const progress = mine ? QUESTIONS.length : (phase === "q" ? qIndex : 0);
   // Once printed, the answers are finished with: never offer them to a later session.
-  send({ t: "state", round, progress, answers: phase === "done" ? null : mine });
+  send({ t: "state", round, progress, answers: phase === "done" ? null : mine, halves });
 }
 
 function onData(msg) {
@@ -259,6 +278,10 @@ function onData(msg) {
     if (phase === "making") return;                  // print first; renderDone then follows
     if (phase === "done") { resetSession(theirRound); sendState(); }
     else { round = theirRound; sendState(); }        // we are the one who reloaded: keep what we typed
+  }
+  if (config.booth === "B" && mine && msg.halves?.B?.startsWith(new URL("half.html#", location.href).href)) {
+    halves = { B: msg.halves.B };
+    renderQr();
   }
   if (phase === "making" || phase === "done") return;
   partnerProgress = Math.max(0, Math.min(QUESTIONS.length, Number(msg.progress) || 0));
@@ -283,7 +306,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "S") renderSetup();
   if (e.key === "R" && phase !== "setup") { resetSession(round + 1); send({ t: "reset", round }); }
   if (e.key === "P" && config.booth === "A" && mine && theirs) {
-    renderReceipt(mine, theirs, nextReceiptNo()).then(() => window.print());
+    renderReceipt(mine, theirs, receiptNo).then(() => window.print());
   }
 });
 

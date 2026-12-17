@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>ふたりの明細（半分）</title>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #12141c; color: #f6f5f1; font: 16px/1.7 "Hiragino Sans", sans-serif; text-align: center; padding: 16px 16px 48px; }
+  img { display: block; width: 100%; max-width: 440px; margin: 0 auto; }
+  button { font: inherit; font-weight: 700; min-height: 52px; padding: 0 32px; border: 0; border-radius: 999px; background: #f6f5f1; color: #17181d; }
+  p { margin: 12px 0; }
+</style>
+</head>
+<body>
+<p id="msg">あなたの半分を、取り出しています…</p>
+<div id="out"></div>
+<button id="save" hidden>画像を保存する</button>
+<p id="hint" hidden>画像を長押ししても保存できます。<br>もう半分は、向かいの人が持っています。</p>
+<script type="module">
+import { decode, drawHalf } from "./half.js?v=5";
+const $ = id => document.getElementById(id);
+try {
+  const d = decode(location.hash.slice(1));
+  const canvas = await drawHalf(d);
+  const blob = await new Promise(done => canvas.toBlob(done, "image/png"));
+  const file = new File([blob], "futari-no-meisai.png", { type: "image/png" });
+  const img = new Image();
+  img.src = canvas.toDataURL("image/png");   // a data URL can be long-pressed and saved on every phone
+  img.alt = "破れたレシートの半分";
+  $("out").append(img);
+  $("msg").remove();
+  $("save").hidden = $("hint").hidden = false;
+  $("save").onclick = async () => {
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} return; }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  };
+} catch { $("msg").textContent = "読み取れませんでした。もう一度QRコードを読み取ってください。"; }
+</script>
+</body>
+</html>
